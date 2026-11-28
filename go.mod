@@ -4,6 +4,8 @@ go 1.22
 
 require github.com/beego/beego/v2 v2.2.1
 
+require github.com/msys/go-common v0.1.0
+
 require github.com/smartystreets/goconvey v1.8.1
 
 require gopkg.in/yaml.v2 v2.4.0 // indirect
@@ -16,6 +18,7 @@ require (
 	github.com/cespare/xxhash/v2 v2.2.0 // indirect
 	github.com/go-sql-driver/mysql v1.8.1 // indirect
 	github.com/gopherjs/gopherjs v1.17.2 // indirect
+	github.com/google/uuid v1.6.0 // indirect
 	github.com/hashicorp/golang-lru v0.5.4 // indirect
 	github.com/jtolds/gls v4.20.0+incompatible // indirect
 	github.com/mitchellh/mapstructure v1.5.0 // indirect
@@ -33,3 +36,5 @@ require (
 	google.golang.org/protobuf v1.33.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
+
+replace github.com/msys/go-common => ./go-common

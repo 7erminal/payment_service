@@ -1,15 +1,15 @@
 package functions
 
 import (
-	"bytes"
+	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"payment_service/api"
 	"payment_service/structs/requests"
 	"payment_service/structs/responses"
 	"strings"
 
-	"github.com/beego/beego/v2/core/logs"
 	beego "github.com/beego/beego/v2/server/web"
 )
 
@@ -19,12 +19,12 @@ func containsIgnoreCase(s, substr string) bool {
 		strings.Contains(strings.ToLower(s), strings.ToLower(substr))
 }
 
-func GetUser(c *beego.Controller, req requests.GetUserRequest) (responses.UserResponseDTO, error) {
+func GetUser(ctx context.Context, c *beego.Controller, req requests.GetUserRequest) (responses.UserResponseDTO, error) {
 	host, _ := beego.AppConfig.String("customerBaseUrl")
 
-	reqText, _ := json.Marshal(req)
-
-	logs.Info("Request to get User: ", string(reqText))
+	log(ctx).Info("forwarding request to upstream",
+		slog.String("action", "GetUser"),
+	)
 
 	request := api.NewRequest(
 		host,
@@ -36,10 +36,11 @@ func GetUser(c *beego.Controller, req requests.GetUserRequest) (responses.UserRe
 		Request: request,
 		Type_:   "params",
 	}
-	res, err := client.SendRequest()
+	res, err := client.SendRequest(ctx)
 	if err != nil {
-		logs.Error("client.Error: %v", err)
+		log(ctx).Error("upstream request failed")
 		c.Data["json"] = err.Error()
+		return responses.UserResponseDTO{}, err
 	}
 	defer res.Body.Close()
 	read, err := io.ReadAll(res.Body)
@@ -47,30 +48,25 @@ func GetUser(c *beego.Controller, req requests.GetUserRequest) (responses.UserRe
 		c.Data["json"] = err.Error()
 	}
 
-	var prettyJSON bytes.Buffer
-	if err := json.Indent(&prettyJSON, read, "", "  "); err != nil {
-		logs.Info("Raw response received is ", string(read))
-	} else {
-		logs.Info("Raw response received is \n", prettyJSON.String())
-	}
 	// data := map[string]interface{}{}
 	// var dataOri responses.UserOriResponseDTO
 	var data responses.UserResponseDTO
 	json.Unmarshal(read, &data)
 	c.Data["json"] = data
 
-	logs.Info("Resp is ", data)
-	// logs.Info("Resp is ", data.User.Branch.Country.DefaultCurrency)
+	log(ctx).Info("upstream request completed",
+		slog.Int("status_code", data.StatusCode),
+	)
 
 	return data, nil
 }
 
-func GetCustomer(c *beego.Controller, req requests.GetCustomerRequest) (responses.CustomerResponseDTO, error) {
+func GetCustomer(ctx context.Context, c *beego.Controller, req requests.GetCustomerRequest) (responses.CustomerResponseDTO, error) {
 	host, _ := beego.AppConfig.String("customerBaseUrl")
 
-	reqText, _ := json.Marshal(req)
-
-	logs.Info("Request to get User: ", string(reqText))
+	log(ctx).Info("forwarding request to upstream",
+		slog.String("action", "GetCustomer"),
+	)
 
 	request := api.NewRequest(
 		host,
@@ -82,10 +78,11 @@ func GetCustomer(c *beego.Controller, req requests.GetCustomerRequest) (response
 		Request: request,
 		Type_:   "params",
 	}
-	res, err := client.SendRequest()
+	res, err := client.SendRequest(ctx)
 	if err != nil {
-		logs.Error("client.Error: %v", err)
+		log(ctx).Error("upstream request failed")
 		c.Data["json"] = err.Error()
+		return responses.CustomerResponseDTO{}, err
 	}
 	defer res.Body.Close()
 	read, err := io.ReadAll(res.Body)
@@ -93,30 +90,25 @@ func GetCustomer(c *beego.Controller, req requests.GetCustomerRequest) (response
 		c.Data["json"] = err.Error()
 	}
 
-	var prettyJSON bytes.Buffer
-	if err := json.Indent(&prettyJSON, read, "", "  "); err != nil {
-		logs.Info("Raw response received is ", string(read))
-	} else {
-		logs.Info("Raw response received is \n", prettyJSON.String())
-	}
 	// data := map[string]interface{}{}
 	// var dataOri responses.UserOriResponseDTO
 	var data responses.CustomerResponseDTO
 	json.Unmarshal(read, &data)
 	c.Data["json"] = data
 
-	logs.Info("Resp is ", data)
-	// logs.Info("Resp is ", data.User.Branch.Country.DefaultCurrency)
+	log(ctx).Info("upstream request completed",
+		slog.Int("status_code", data.StatusCode),
+	)
 
 	return data, nil
 }
 
-func GetOperator(c *beego.Controller, code string) (responses.CustomerResponseDTO, error) {
+func GetOperator(ctx context.Context, c *beego.Controller, code string) (responses.CustomerResponseDTO, error) {
 	host, _ := beego.AppConfig.String("customerBaseUrl")
 
-	reqText, _ := json.Marshal(code)
-
-	logs.Info("Request to get User: ", string(reqText))
+	log(ctx).Info("forwarding request to upstream",
+		slog.String("action", "GetOperator"),
+	)
 
 	request := api.NewRequest(
 		host,
@@ -128,10 +120,11 @@ func GetOperator(c *beego.Controller, code string) (responses.CustomerResponseDT
 		Request: request,
 		Type_:   "params",
 	}
-	res, err := client.SendRequest()
+	res, err := client.SendRequest(ctx)
 	if err != nil {
-		logs.Error("client.Error: %v", err)
+		log(ctx).Error("upstream request failed")
 		c.Data["json"] = err.Error()
+		return responses.CustomerResponseDTO{}, err
 	}
 	defer res.Body.Close()
 	read, err := io.ReadAll(res.Body)
@@ -139,30 +132,25 @@ func GetOperator(c *beego.Controller, code string) (responses.CustomerResponseDT
 		c.Data["json"] = err.Error()
 	}
 
-	var prettyJSON bytes.Buffer
-	if err := json.Indent(&prettyJSON, read, "", "  "); err != nil {
-		logs.Info("Raw response received is ", string(read))
-	} else {
-		logs.Info("Raw response received is \n", prettyJSON.String())
-	}
 	// data := map[string]interface{}{}
 	// var dataOri responses.UserOriResponseDTO
 	var data responses.CustomerResponseDTO
 	json.Unmarshal(read, &data)
 	c.Data["json"] = data
 
-	logs.Info("Resp is ", data)
-	// logs.Info("Resp is ", data.User.Branch.Country.DefaultCurrency)
+	log(ctx).Info("upstream request completed",
+		slog.Int("status_code", data.StatusCode),
+	)
 
 	return data, nil
 }
 
-func GetApplication(c *beego.Controller, code string) (responses.CustomerResponseDTO, error) {
+func GetApplication(ctx context.Context, c *beego.Controller, code string) (responses.CustomerResponseDTO, error) {
 	host, _ := beego.AppConfig.String("systemBaseUrl")
 
-	reqText, _ := json.Marshal(code)
-
-	logs.Info("Request to get User: ", string(reqText))
+	log(ctx).Info("forwarding request to upstream",
+		slog.String("action", "GetApplication"),
+	)
 
 	request := api.NewRequest(
 		host,
@@ -174,10 +162,11 @@ func GetApplication(c *beego.Controller, code string) (responses.CustomerRespons
 		Request: request,
 		Type_:   "params",
 	}
-	res, err := client.SendRequest()
+	res, err := client.SendRequest(ctx)
 	if err != nil {
-		logs.Error("client.Error: %v", err)
+		log(ctx).Error("upstream request failed")
 		c.Data["json"] = err.Error()
+		return responses.CustomerResponseDTO{}, err
 	}
 	defer res.Body.Close()
 	read, err := io.ReadAll(res.Body)
@@ -185,26 +174,25 @@ func GetApplication(c *beego.Controller, code string) (responses.CustomerRespons
 		c.Data["json"] = err.Error()
 	}
 
-	var prettyJSON bytes.Buffer
-	if err := json.Indent(&prettyJSON, read, "", "  "); err != nil {
-		logs.Info("Raw response received is ", string(read))
-	} else {
-		logs.Info("Raw response received is \n", prettyJSON.String())
-	}
 	// data := map[string]interface{}{}
 	// var dataOri responses.UserOriResponseDTO
 	var data responses.CustomerResponseDTO
 	json.Unmarshal(read, &data)
 	c.Data["json"] = data
 
-	logs.Info("Resp is ", data)
-	// logs.Info("Resp is ", data.User.Branch.Country.DefaultCurrency)
+	log(ctx).Info("upstream request completed",
+		slog.Int("status_code", data.StatusCode),
+	)
 
 	return data, nil
 }
 
-func GetCurrency(c *beego.Controller, id string) (resp responses.CurrencyOriResponseDTO) {
+func GetCurrency(ctx context.Context, c *beego.Controller, id string) (resp responses.CurrencyOriResponseDTO) {
 	host, _ := beego.AppConfig.String("systemBaseUrl")
+
+	log(ctx).Info("forwarding request to upstream",
+		slog.String("action", "GetCurrency"),
+	)
 
 	request := api.NewRequest(
 		host,
@@ -221,10 +209,11 @@ func GetCurrency(c *beego.Controller, id string) (resp responses.CurrencyOriResp
 		Request: request,
 		Type_:   "params",
 	}
-	res, err := client.SendRequest()
+	res, err := client.SendRequest(ctx)
 	if err != nil {
-		logs.Error("client.Error: %v", err)
+		log(ctx).Error("upstream request failed")
 		c.Data["json"] = err.Error()
+		return resp
 	}
 	defer res.Body.Close()
 	read, err := io.ReadAll(res.Body)
@@ -232,24 +221,22 @@ func GetCurrency(c *beego.Controller, id string) (resp responses.CurrencyOriResp
 		c.Data["json"] = err.Error()
 	}
 
-	var prettyJSON bytes.Buffer
-	if err := json.Indent(&prettyJSON, read, "", "  "); err != nil {
-		logs.Info("Raw response received is ", string(read))
-	} else {
-		logs.Info("Raw response received is \n", prettyJSON.String())
-	}
 	// data := map[string]interface{}{}
 	var data responses.CurrencyOriResponseDTO
 	json.Unmarshal(read, &data)
 	c.Data["json"] = data
 
-	logs.Info("Resp is ", data)
+	log(ctx).Info("upstream request completed")
 
 	return data
 }
 
-func GetCurrencyByCode(c *beego.Controller, code string) (resp responses.CurrencyOriResponseDTO) {
+func GetCurrencyByCode(ctx context.Context, c *beego.Controller, code string) (resp responses.CurrencyOriResponseDTO) {
 	host, _ := beego.AppConfig.String("systemBaseUrl")
+
+	log(ctx).Info("forwarding request to upstream",
+		slog.String("action", "GetCurrencyByCode"),
+	)
 
 	request := api.NewRequest(
 		host,
@@ -266,10 +253,11 @@ func GetCurrencyByCode(c *beego.Controller, code string) (resp responses.Currenc
 		Request: request,
 		Type_:   "params",
 	}
-	res, err := client.SendRequest()
+	res, err := client.SendRequest(ctx)
 	if err != nil {
-		logs.Error("client.Error: %v", err)
+		log(ctx).Error("upstream request failed")
 		c.Data["json"] = err.Error()
+		return resp
 	}
 	defer res.Body.Close()
 	read, err := io.ReadAll(res.Body)
@@ -277,18 +265,12 @@ func GetCurrencyByCode(c *beego.Controller, code string) (resp responses.Currenc
 		c.Data["json"] = err.Error()
 	}
 
-	var prettyJSON bytes.Buffer
-	if err := json.Indent(&prettyJSON, read, "", "  "); err != nil {
-		logs.Info("Raw response received is ", string(read))
-	} else {
-		logs.Info("Raw response received is \n", prettyJSON.String())
-	}
 	// data := map[string]interface{}{}
 	var data responses.CurrencyOriResponseDTO
 	json.Unmarshal(read, &data)
 	c.Data["json"] = data
 
-	logs.Info("Resp is ", data)
+	log(ctx).Info("upstream request completed")
 
 	return data
 }

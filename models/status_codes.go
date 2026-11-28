@@ -2,7 +2,7 @@ package models
 
 import (
 	"errors"
-	"fmt"
+	"github.com/beego/beego/v2/core/logs"
 	"reflect"
 	"strings"
 	"time"
@@ -136,7 +136,7 @@ func UpdateStatus_codesById(m *Status_codes) (err error) {
 	if err = o.Read(&v); err == nil {
 		var num int64
 		if num, err = o.Update(m); err == nil {
-			fmt.Println("Number of records updated in database:", num)
+			logs.Info("Number of records updated in database:", num)
 		}
 	}
 	return
@@ -151,7 +151,7 @@ func DeleteStatus_codes(id int64) (err error) {
 	if err = o.Read(&v); err == nil {
 		var num int64
 		if num, err = o.Delete(&Status_codes{StatusId: id}); err == nil {
-			fmt.Println("Number of records deleted in database:", num)
+			logs.Info("Number of records deleted in database:", num)
 		}
 	}
 	return

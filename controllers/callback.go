@@ -68,14 +68,14 @@ func (c *CallbackController) Post() {
 	// 	c.ServeJSON()
 	// 	return
 	// }
-	if resp, err := models.GetPaymentsByTxnReference(*v.TransactionId); err == nil {
+	if resp, err := models.GetPaymentsByTxnReferenceWithContext(c.Ctx.Request.Context(), *v.TransactionId); err == nil {
 		logs.Info("Request ID: ", &resp.PaymentId)
 		if resp != nil {
 			// Update the transaction status
 			statusCode := v.Status
 			logs.Info("Updating transaction status to: ", statusCode)
 
-			status, err := models.GetStatusByName(statusCode)
+			status, err := models.GetStatusByNameWithContext(c.Ctx.Request.Context(), statusCode)
 			if err == nil {
 				resp.Status = status
 				resp.DateModified = time.Now()
@@ -92,7 +92,7 @@ func (c *CallbackController) Post() {
 				c.Ctx.Output.SetStatus(404)
 			}
 
-			if err := models.UpdatePaymentsById(resp); err != nil {
+			if err := models.UpdatePaymentsByIdWithContext(c.Ctx.Request.Context(), resp); err != nil {
 				logs.Info("Failed to update transaction status: %v", err)
 				responseCode = 607
 				responseMessage = "Failed to update transaction status"
@@ -131,7 +131,7 @@ func (c *CallbackController) Post() {
 
 				var paymentHistoryResponses []responses.PaymentHistoryResponse
 
-				paymentHist, err := models.GetAllPayment_history(query, fields, sortby, order, offset, limit)
+				paymentHist, err := models.GetAllPayment_historyWithContext(c.Ctx.Request.Context(), query, fields, sortby, order, offset, limit)
 				if err == nil {
 					for _, v := range paymentHist {
 						logs.Info("Payment history found: ", v)
@@ -140,7 +140,7 @@ func (c *CallbackController) Post() {
 						paymentHistObj.Status = status.StatusId
 						paymentHistObj.DateModified = time.Now()
 
-						if err := models.UpdatePayment_historyById(&paymentHistObj); err != nil {
+						if err := models.UpdatePayment_historyByIdWithContext(c.Ctx.Request.Context(), &paymentHistObj); err != nil {
 							logs.Error("Failed to update payment history: %v", err)
 						} else {
 							logs.Info("Payment history updated successfully for Payment ID: ", resp.PaymentId)
@@ -177,12 +177,12 @@ func (c *CallbackController) Post() {
 
 				logs.Info("Callback response text: %s", string(resText))
 				logs.Info("Updating request", resp.Request.RequestId, " with callback response")
-				if request, err := models.GetRequestById(resp.Request.RequestId); err == nil {
+				if request, err := models.GetRequestByIdWithContext(c.Ctx.Request.Context(), resp.Request.RequestId); err == nil {
 					logs.Info("Found request: ", request.RequestId)
 					request.CallbackResponse = string(resText)
 
 					request.DateModified = time.Now()
-					if err := models.UpdateRequestById(request); err != nil {
+					if err := models.UpdateRequestByIdWithContext(c.Ctx.Request.Context(), request); err != nil {
 						logs.Error("Failed to update request: %v", err)
 						// c.Data["json"] = "Failed to update request"
 						// c.ServeJSON()
@@ -204,7 +204,7 @@ func (c *CallbackController) Post() {
 
 				var sender models.Customers
 				getCustReq := requests.GetCustomerRequest{CustomerId: resp.Sender}
-				if s, err := functions.GetCustomer(&c.Controller, getCustReq); err == nil {
+				if s, err := functions.GetCustomer(c.Ctx.Request.Context(), &c.Controller, getCustReq); err == nil {
 					if s.StatusCode == 200 && s.Customer != nil {
 						sender = tomodels.CustomerResponseToModel(s.Customer)
 					}
@@ -213,7 +213,7 @@ func (c *CallbackController) Post() {
 				}
 
 				var receiver models.Users
-				if u, err := functions.GetUser(&c.Controller, requests.GetUserRequest{UserId: resp.Reciever}); err == nil {
+				if u, err := functions.GetUser(c.Ctx.Request.Context(), &c.Controller, requests.GetUserRequest{UserId: resp.Reciever}); err == nil {
 					if u.StatusCode == 200 && u.User != nil {
 						receiver = tomodels.UserResponseToModel(u.User)
 						logs.Info("User found and initialized")
