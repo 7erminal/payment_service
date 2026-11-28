@@ -2,7 +2,6 @@ package models
 
 import (
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"time"
@@ -159,7 +158,7 @@ func UpdateTransactionsById(m *Transactions) (err error) {
 	if err = o.Read(&v); err == nil {
 		var num int64
 		if num, err = o.Update(m); err == nil {
-			fmt.Println("Number of records updated in database:", num)
+			logs.Info("Number of records updated in database:", num)
 		}
 	}
 	return
@@ -174,7 +173,7 @@ func DeleteTransactions(id int64) (err error) {
 	if err = o.Read(&v); err == nil {
 		var num int64
 		if num, err = o.Delete(&Transactions{TransactionId: id}); err == nil {
-			fmt.Println("Number of records deleted in database:", num)
+			logs.Info("Number of records deleted in database:", num)
 		}
 	}
 	return

@@ -34,7 +34,7 @@ func (c *Payment_historyController) URLMapping() {
 func (c *Payment_historyController) Post() {
 	var v models.Payment_history
 	json.Unmarshal(c.Ctx.Input.RequestBody, &v)
-	if _, err := models.AddPayment_history(&v); err == nil {
+	if _, err := models.AddPayment_historyWithContext(c.Ctx.Request.Context(), &v); err == nil {
 		c.Ctx.Output.SetStatus(201)
 		c.Data["json"] = v
 	} else {
@@ -53,7 +53,7 @@ func (c *Payment_historyController) Post() {
 func (c *Payment_historyController) GetOne() {
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
-	v, err := models.GetPayment_historyById(id)
+	v, err := models.GetPayment_historyByIdWithContext(c.Ctx.Request.Context(), id)
 	if err != nil {
 		c.Data["json"] = err.Error()
 	} else {
@@ -116,7 +116,7 @@ func (c *Payment_historyController) GetAll() {
 		}
 	}
 
-	l, err := models.GetAllPayment_history(query, fields, sortby, order, offset, limit)
+	l, err := models.GetAllPayment_historyWithContext(c.Ctx.Request.Context(), query, fields, sortby, order, offset, limit)
 	if err != nil {
 		c.Data["json"] = err.Error()
 	} else {
@@ -138,7 +138,7 @@ func (c *Payment_historyController) Put() {
 	id, _ := strconv.ParseInt(idStr, 0, 64)
 	v := models.Payment_history{PaymentHistoryId: id}
 	json.Unmarshal(c.Ctx.Input.RequestBody, &v)
-	if err := models.UpdatePayment_historyById(&v); err == nil {
+	if err := models.UpdatePayment_historyByIdWithContext(c.Ctx.Request.Context(), &v); err == nil {
 		c.Data["json"] = "OK"
 	} else {
 		c.Data["json"] = err.Error()
@@ -156,7 +156,7 @@ func (c *Payment_historyController) Put() {
 func (c *Payment_historyController) Delete() {
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
-	if err := models.DeletePayment_history(id); err == nil {
+	if err := models.DeletePayment_historyWithContext(c.Ctx.Request.Context(), id); err == nil {
 		c.Data["json"] = "OK"
 	} else {
 		c.Data["json"] = err.Error()

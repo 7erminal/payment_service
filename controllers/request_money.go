@@ -55,7 +55,7 @@ func (c *Request_moneyController) RequestMoneyViaMomo() {
 
 	clientId, _ := strconv.ParseInt(v.ClientId, 10, 64)
 	if corpInfo, err := models.GetCorporateinfoById(clientId); err == nil {
-		if payment, err := models.GetPaymentsById(id); err == nil {
+		if payment, err := models.GetPaymentsByIdWithContext(c.Ctx.Request.Context(), id); err == nil {
 			logs.Info("Payment found: ", payment)
 			if network, err := models.GetNetworksByCode(v.Channel); err == nil {
 				if v.Operator == "HUBTEL" {
@@ -69,7 +69,7 @@ func (c *Request_moneyController) RequestMoneyViaMomo() {
 						}
 					}
 
-					if status, err := models.GetStatusByName("PENDING"); err == nil {
+					if status, err := models.GetStatusByNameWithContext(c.Ctx.Request.Context(), "PENDING"); err == nil {
 						var payment_history models.Payment_history = models.Payment_history{
 							Payment:      payment,
 							Status:       status.StatusId,
@@ -82,7 +82,7 @@ func (c *Request_moneyController) RequestMoneyViaMomo() {
 							ModifiedBy:   1,
 							Active:       1,
 						}
-						if _, err := models.AddPayment_history(&payment_history); err == nil {
+						if _, err := models.AddPayment_historyWithContext(c.Ctx.Request.Context(), &payment_history); err == nil {
 							authkey := helpers.ConvertToBase64(corpInfo.ApiId + ":" + corpInfo.ApiKey)
 							momoRequest := requests.MomoPaymentApiRequestDTO{
 								Payment:            *payment,

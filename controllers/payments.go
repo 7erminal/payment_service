@@ -3,6 +3,7 @@ package controllers
 import (
 	"encoding/json"
 	"errors"
+	gctrace "github.com/msys/go-common/trace"
 	"net/http"
 	"path/filepath"
 	"payment_service/controllers/functions"
@@ -69,7 +70,7 @@ func (c *PaymentsController) Post() {
 			var sender responses.Customers
 			senderStr := v.Sender
 			getCustReq := requests.GetCustomerRequest{CustomerId: senderStr}
-			if s, err := functions.GetCustomer(&c.Controller, getCustReq); err == nil {
+			if s, err := functions.GetCustomer(c.Ctx.Request.Context(), &c.Controller, getCustReq); err == nil {
 				if s.StatusCode == 200 && s.Customer != nil {
 					sender = tomodels.CustomerResponseToModel(s.Customer)
 				}
@@ -88,13 +89,13 @@ func (c *PaymentsController) Post() {
 				DateCreated:     time.Now(),
 				DateModified:    time.Now(),
 			}
-			if _, err := models.AddRequest(&req); err == nil {
+			if _, err := models.AddRequestWithContext(c.Ctx.Request.Context(), &req); err == nil {
 				if paymentMethod, err := models.GetPayment_methodsByName(v.PaymentMethod); err == nil {
 
 					var receiver responses.Users
 					receiverStr := v.Reciever
 					logs.Info("Receiver string is ", receiverStr)
-					if u, err := functions.GetUser(&c.Controller, requests.GetUserRequest{UserId: receiverStr}); err == nil {
+					if u, err := functions.GetUser(c.Ctx.Request.Context(), &c.Controller, requests.GetUserRequest{UserId: receiverStr}); err == nil {
 						if u.StatusCode == 200 && u.User != nil {
 							receiver = tomodels.UserResponseToModel(u.User)
 							logs.Info("User found and initialized")
@@ -102,7 +103,7 @@ func (c *PaymentsController) Post() {
 					} else {
 						logs.Error("Error getting user ", err.Error())
 					}
-					if status, err := models.GetStatusByName("PENDING"); err == nil {
+					if status, err := models.GetStatusByNameWithContext(c.Ctx.Request.Context(), "PENDING"); err == nil {
 						logs.Info("Payment reference number is " + v.ReferenceNumber)
 						// var transaction *models.Transactions
 						// if v.TransactionId != "" {
@@ -140,7 +141,8 @@ func (c *PaymentsController) Post() {
 							SenderAccount:   v.SenderAccount,
 							ReceiverAccount: v.ReceiverAccount,
 						}
-						if _, err := models.AddPayments(&payment); err == nil {
+						if _, err := models.AddPaymentsWithContext(c.Ctx.Request.Context(), &payment); err == nil {
+							gctrace.Logger(c.Ctx.Request.Context(), "payment_service").Info("payment created", "payment_id", payment.PaymentId)
 							// Send to Account service to debit and credit
 							logs.Info("Payment added successfully")
 							logs.Info(payment)
@@ -157,7 +159,7 @@ func (c *PaymentsController) Post() {
 								ModifiedBy:   v.InitiatedBy,
 								Active:       1,
 							}
-							if _, err := models.AddPayment_history(&payment_history); err == nil {
+							if _, err := models.AddPayment_historyWithContext(c.Ctx.Request.Context(), &payment_history); err == nil {
 								logs.Info("Payment history added successfully")
 								logs.Info("Checking if call back is required...")
 								callbackUrl := ""
@@ -275,7 +277,7 @@ func (c *PaymentsController) SendMoneyViaMomo() {
 
 	clientId, _ := strconv.ParseInt(v.ClientId, 10, 64)
 	if corpInfo, err := models.GetCorporateinfoById(clientId); err == nil {
-		if payment, err := models.GetPaymentsById(id); err == nil {
+		if payment, err := models.GetPaymentsByIdWithContext(c.Ctx.Request.Context(), id); err == nil {
 			logs.Info("Payment found: ", payment)
 			if network, err := models.GetNetworksByCode(v.Channel); err == nil {
 				if v.Operator == "HUBTEL" {
@@ -287,7 +289,7 @@ func (c *PaymentsController) SendMoneyViaMomo() {
 						logs.Error("Failed to get callback URL: %v", err)
 					}
 
-					if status, err := models.GetStatusByName("PENDING"); err == nil {
+					if status, err := models.GetStatusByNameWithContext(c.Ctx.Request.Context(), "PENDING"); err == nil {
 						var payment_history models.Payment_history = models.Payment_history{
 							Payment:      payment,
 							Status:       status.StatusId,
@@ -300,7 +302,7 @@ func (c *PaymentsController) SendMoneyViaMomo() {
 							ModifiedBy:   1,
 							Active:       1,
 						}
-						if _, err := models.AddPayment_history(&payment_history); err == nil {
+						if _, err := models.AddPayment_historyWithContext(c.Ctx.Request.Context(), &payment_history); err == nil {
 							authkey := helpers.ConvertToBase64(corpInfo.ApiId + ":" + corpInfo.ApiKey)
 							momoRequest := requests.MomoPaymentApiRequestDTO{
 								Payment:            *payment,
@@ -479,7 +481,7 @@ func (c *PaymentsController) UploadPaymentProof() {
 func (c *PaymentsController) GetOne() {
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
-	v, err := models.GetPaymentsById(id)
+	v, err := models.GetPaymentsByIdWithContext(c.Ctx.Request.Context(), id)
 	if err != nil {
 		c.Data["json"] = err.Error()
 	} else {
@@ -502,7 +504,7 @@ func (c *PaymentsController) GetOneWithTransactionReference() {
 	responseMessage := "Error fetching payment"
 	payment := responses.PaymentResponse{}
 	logs.Info("Fetching payment with transaction reference: ", idStr)
-	v, err := models.GetPaymentsByTxnReference(idStr)
+	v, err := models.GetPaymentsByTxnReferenceWithContext(c.Ctx.Request.Context(), idStr)
 	if err != nil {
 		// c.Data["json"] = err.Error()
 		responseCode = 404
@@ -532,7 +534,7 @@ func (c *PaymentsController) GetOneWithTransactionReference() {
 		}
 		var paymentHistoryResponses []responses.PaymentHistoryResponse
 
-		paymentHist, err := models.GetAllPayment_history(query, fields, sortby, order, offset, limit)
+		paymentHist, err := models.GetAllPayment_historyWithContext(c.Ctx.Request.Context(), query, fields, sortby, order, offset, limit)
 		if err == nil {
 			for _, v := range paymentHist {
 				logs.Info("Payment history found: ", v)
@@ -560,7 +562,7 @@ func (c *PaymentsController) GetOneWithTransactionReference() {
 
 		var sender models.Customers
 		getCustReq := requests.GetCustomerRequest{CustomerId: v.Sender}
-		if s, err := functions.GetCustomer(&c.Controller, getCustReq); err == nil {
+		if s, err := functions.GetCustomer(c.Ctx.Request.Context(), &c.Controller, getCustReq); err == nil {
 			if s.StatusCode == 200 && s.Customer != nil {
 				sender = tomodels.CustomerResponseToModel(s.Customer)
 			}
@@ -569,7 +571,7 @@ func (c *PaymentsController) GetOneWithTransactionReference() {
 		}
 
 		var receiver models.Users
-		if u, err := functions.GetUser(&c.Controller, requests.GetUserRequest{UserId: v.Reciever}); err == nil {
+		if u, err := functions.GetUser(c.Ctx.Request.Context(), &c.Controller, requests.GetUserRequest{UserId: v.Reciever}); err == nil {
 			if u.StatusCode == 200 && u.User != nil {
 				receiver = tomodels.UserResponseToModel(u.User)
 				logs.Info("User found and initialized")
@@ -685,7 +687,7 @@ func (c *PaymentsController) GetAll() {
 	message := "An error occurred adding this audit request"
 	statusCode := 308
 
-	l, err := models.GetAllPayments(query, fields, sortby, order, offset, limit, search)
+	l, err := models.GetAllPaymentsWithContext(c.Ctx.Request.Context(), query, fields, sortby, order, offset, limit, search)
 	if err != nil {
 		logs.Info("Error fetching expenses ", err.Error())
 		message = "Error fetching expenses."
@@ -717,7 +719,7 @@ func (c *PaymentsController) Put() {
 	id, _ := strconv.ParseInt(idStr, 0, 64)
 	v := models.Payments{PaymentId: id}
 	json.Unmarshal(c.Ctx.Input.RequestBody, &v)
-	if err := models.UpdatePaymentsById(&v); err == nil {
+	if err := models.UpdatePaymentsByIdWithContext(c.Ctx.Request.Context(), &v); err == nil {
 		c.Data["json"] = "OK"
 	} else {
 		c.Data["json"] = err.Error()
@@ -735,7 +737,7 @@ func (c *PaymentsController) Put() {
 func (c *PaymentsController) Delete() {
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
-	if err := models.DeletePayments(id); err == nil {
+	if err := models.DeletePaymentsWithContext(c.Ctx.Request.Context(), id); err == nil {
 		c.Data["json"] = "OK"
 	} else {
 		c.Data["json"] = err.Error()
@@ -784,7 +786,7 @@ func (c *PaymentsController) GetPaymentCount() {
 		}
 	}
 
-	v, err := models.GetPaymentCount(query, search)
+	v, err := models.GetPaymentCountWithContext(c.Ctx.Request.Context(), query, search)
 	count := strconv.FormatInt(v, 10)
 	if err != nil {
 		logs.Error("Error fetching count of expenses ... ", err.Error())

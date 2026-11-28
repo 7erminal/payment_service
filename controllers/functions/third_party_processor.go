@@ -36,7 +36,7 @@ func PaymentRequestViaMobileMoney(c *beego.Controller, req requests.MomoPaymentA
 		Result:     &result,
 	}
 
-	requestPaymentResp, err := HubtelRequestViaMobileMoney(c, momoRequest)
+	requestPaymentResp, err := HubtelRequestViaMobileMoney(c.Ctx.Request.Context(), c, momoRequest)
 
 	if err != nil {
 		logs.Error("Error making payment request via mobile money: ", err)
@@ -48,10 +48,10 @@ func PaymentRequestViaMobileMoney(c *beego.Controller, req requests.MomoPaymentA
 	}
 
 	if requestPaymentResp.ResponseCode == "0001" {
-		if status, err := models.GetStatusByName("PENDING"); err == nil {
+		if status, err := models.GetStatusByNameWithContext(c.Ctx.Request.Context(), "PENDING"); err == nil {
 			req.Payment.Status = status
 
-			if err := models.UpdatePaymentsById(&req.Payment); err == nil {
+			if err := models.UpdatePaymentsByIdWithContext(c.Ctx.Request.Context(), &req.Payment); err == nil {
 				logs.Info("Payment status updated to PENDING for Payment ID: ", req.Payment.PaymentId)
 				responseCode = true
 				responseMessage = "Payment request initiated successfully"
@@ -97,7 +97,7 @@ func PaymentSendViaMobileMoney(c *beego.Controller, req requests.MomoPaymentApiR
 		Result:     &result,
 	}
 
-	requestPaymentResp, err := HubtelSendMoneyViaMobileMoney(c, momoRequest)
+	requestPaymentResp, err := HubtelSendMoneyViaMobileMoney(c.Ctx.Request.Context(), c, momoRequest)
 
 	if err != nil {
 		logs.Error("Error making payment request via mobile money: ", err)
@@ -109,10 +109,10 @@ func PaymentSendViaMobileMoney(c *beego.Controller, req requests.MomoPaymentApiR
 	}
 
 	if requestPaymentResp.ResponseCode == "0001" {
-		if status, err := models.GetStatusByName("PENDING"); err == nil {
+		if status, err := models.GetStatusByNameWithContext(c.Ctx.Request.Context(), "PENDING"); err == nil {
 			req.Payment.Status = status
 
-			if err := models.UpdatePaymentsById(&req.Payment); err == nil {
+			if err := models.UpdatePaymentsByIdWithContext(c.Ctx.Request.Context(), &req.Payment); err == nil {
 				logs.Info("Payment status updated to PENDING for Payment ID: ", req.Payment.PaymentId)
 				responseCode = true
 				responseMessage = "Payment request initiated successfully"
@@ -144,7 +144,7 @@ func NameInquiryViaMobileMoney(c *beego.Controller, req requests.HubtelNameInqui
 		Result:     &result,
 	}
 
-	requestNameInquiryResp, err := HubtelNameInquiry(c, req.CustomerMsisdn, req.Channel)
+	requestNameInquiryResp, err := HubtelNameInquiry(c.Ctx.Request.Context(), c, req.CustomerMsisdn, req.Channel)
 
 	if err != nil {
 		logs.Error("Error making name inquiry via mobile money: ", err)

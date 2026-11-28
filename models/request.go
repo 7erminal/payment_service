@@ -1,8 +1,9 @@
 package models
 
 import (
+	"context"
 	"errors"
-	"fmt"
+	"github.com/beego/beego/v2/core/logs"
 	"reflect"
 	"strings"
 	"time"
@@ -134,7 +135,7 @@ func UpdateRequestById(m *Request) (err error) {
 	if err = o.Read(&v); err == nil {
 		var num int64
 		if num, err = o.Update(m); err == nil {
-			fmt.Println("Number of records updated in database:", num)
+			logs.Info("Number of records updated in database:", num)
 		}
 	}
 	return
@@ -149,7 +150,37 @@ func DeleteRequest(id int64) (err error) {
 	if err = o.Read(&v); err == nil {
 		var num int64
 		if num, err = o.Delete(&Request{RequestId: id}); err == nil {
-			fmt.Println("Number of records deleted in database:", num)
+			logs.Info("Number of records deleted in database:", num)
+		}
+	}
+	return
+}
+
+// Context-aware variants for request and callback flows.
+
+func AddRequestWithContext(ctx context.Context, m *Request) (id int64, err error) {
+	o := orm.NewOrm()
+	id, err = o.InsertWithCtx(ctx, m)
+	return
+}
+
+func GetRequestByIdWithContext(ctx context.Context, id int64) (v *Request, err error) {
+	o := orm.NewOrm()
+	v = &Request{RequestId: id}
+	if err = o.QueryTable(new(Request)).Filter("RequestId", id).RelatedSel().OneWithCtx(ctx, v); err == nil {
+		return v, nil
+	}
+	return nil, err
+}
+
+func UpdateRequestByIdWithContext(ctx context.Context, m *Request) (err error) {
+	o := orm.NewOrm()
+	v := Request{RequestId: m.RequestId}
+	// ascertain id exists in the database
+	if err = o.ReadWithCtx(ctx, &v); err == nil {
+		var num int64
+		if num, err = o.UpdateWithCtx(ctx, m); err == nil {
+			logs.Info("Number of records updated in database:", num)
 		}
 	}
 	return

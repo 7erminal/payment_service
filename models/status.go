@@ -1,8 +1,9 @@
 package models
 
 import (
+	"context"
 	"errors"
-	"fmt"
+	"github.com/beego/beego/v2/core/logs"
 	"reflect"
 	"strings"
 	"time"
@@ -138,7 +139,7 @@ func UpdateStatusById(m *Status) (err error) {
 	if err = o.Read(&v); err == nil {
 		var num int64
 		if num, err = o.Update(m); err == nil {
-			fmt.Println("Number of records updated in database:", num)
+			logs.Info("Number of records updated in database:", num)
 		}
 	}
 	return
@@ -153,8 +154,19 @@ func DeleteStatus(id int64) (err error) {
 	if err = o.Read(&v); err == nil {
 		var num int64
 		if num, err = o.Delete(&Status{StatusId: id}); err == nil {
-			fmt.Println("Number of records deleted in database:", num)
+			logs.Info("Number of records deleted in database:", num)
 		}
 	}
 	return
+}
+
+// Context-aware variants for request and callback flows.
+
+func GetStatusByNameWithContext(ctx context.Context, status string) (v *Status, err error) {
+	o := orm.NewOrm()
+	v = &Status{}
+	if err = o.QueryTable(new(Status)).Filter("Status", status).RelatedSel().OneWithCtx(ctx, v); err == nil {
+		return v, nil
+	}
+	return nil, err
 }
