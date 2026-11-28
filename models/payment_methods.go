@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -46,9 +47,15 @@ func GetPayment_methodsById(id int64) (v *Payment_methods, err error) {
 // GetPayment_methodsById retrieves Payment_methods by Id. Returns error if
 // Id doesn't exist
 func GetPayment_methodsByName(paymentMethod string) (v *Payment_methods, err error) {
+	return GetPayment_methodsByNameWithContext(context.Background(), paymentMethod)
+}
+
+// GetPayment_methodsByNameWithContext performs the lookup using ctx so the request's
+// timeout/cancellation reaches the database layer.
+func GetPayment_methodsByNameWithContext(ctx context.Context, paymentMethod string) (v *Payment_methods, err error) {
 	o := orm.NewOrm()
 	v = &Payment_methods{}
-	if err = o.QueryTable(new(Payment_methods)).Filter("PaymentMethod", paymentMethod).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Payment_methods)).Filter("PaymentMethod", paymentMethod).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err

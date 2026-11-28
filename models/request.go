@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -35,17 +36,27 @@ func init() {
 // AddRequest insert a new Request into database and returns
 // last inserted Id on success.
 func AddRequest(m *Request) (id int64, err error) {
+	return AddRequestWithCtx(context.Background(), m)
+}
+
+// AddRequestWithCtx inserts a new Request using ctx.
+func AddRequestWithCtx(ctx context.Context, m *Request) (id int64, err error) {
 	o := orm.NewOrm()
-	id, err = o.Insert(m)
+	id, err = o.InsertWithCtx(ctx, m)
 	return
 }
 
 // GetRequestById retrieves Request by Id. Returns error if
 // Id doesn't exist
 func GetRequestById(id int64) (v *Request, err error) {
+	return GetRequestByIdWithContext(context.Background(), id)
+}
+
+// GetRequestByIdWithContext retrieves Request by Id using ctx.
+func GetRequestByIdWithContext(ctx context.Context, id int64) (v *Request, err error) {
 	o := orm.NewOrm()
 	v = &Request{RequestId: id}
-	if err = o.QueryTable(new(Request)).Filter("RequestId", id).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Request)).Filter("RequestId", id).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
@@ -128,12 +139,17 @@ func GetAllRequest(query map[string]string, fields []string, sortby []string, or
 // UpdateRequest updates Request by Id and returns error if
 // the record to be updated doesn't exist
 func UpdateRequestById(m *Request) (err error) {
+	return UpdateRequestByIdWithCtx(context.Background(), m)
+}
+
+// UpdateRequestByIdWithCtx updates Request by Id using ctx.
+func UpdateRequestByIdWithCtx(ctx context.Context, m *Request) (err error) {
 	o := orm.NewOrm()
 	v := Request{RequestId: m.RequestId}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
+	if err = o.ReadWithCtx(ctx, &v); err == nil {
 		var num int64
-		if num, err = o.Update(m); err == nil {
+		if num, err = o.UpdateWithCtx(ctx, m); err == nil {
 			fmt.Println("Number of records updated in database:", num)
 		}
 	}
