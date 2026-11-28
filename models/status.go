@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -47,9 +48,15 @@ func GetStatusById(id int64) (v *Status, err error) {
 // GetStatusById retrieves Status by Id. Returns error if
 // Id doesn't exist
 func GetStatusByName(status string) (v *Status, err error) {
+	return GetStatusByNameWithContext(context.Background(), status)
+}
+
+// GetStatusByNameWithContext performs the lookup using ctx so the request's
+// timeout/cancellation reaches the database layer.
+func GetStatusByNameWithContext(ctx context.Context, status string) (v *Status, err error) {
 	o := orm.NewOrm()
 	v = &Status{}
-	if err = o.QueryTable(new(Status)).Filter("Status", status).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Status)).Filter("Status", status).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err

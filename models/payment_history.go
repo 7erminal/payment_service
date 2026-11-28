@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -31,8 +32,13 @@ func init() {
 // AddPayment_history insert a new Payment_history into database and returns
 // last inserted Id on success.
 func AddPayment_history(m *Payment_history) (id int64, err error) {
+	return AddPayment_historyWithCtx(context.Background(), m)
+}
+
+// AddPayment_historyWithCtx inserts a new Payment_history using ctx.
+func AddPayment_historyWithCtx(ctx context.Context, m *Payment_history) (id int64, err error) {
 	o := orm.NewOrm()
-	id, err = o.Insert(m)
+	id, err = o.InsertWithCtx(ctx, m)
 	return
 }
 
@@ -58,9 +64,15 @@ func GetPayment_historyByPaymentId(payment Payments) (v *Payment_history, err er
 	return nil, err
 }
 
-// GetAllPayment_history retrieves all Payment_history matches certain condition. Returns empty list if
-// no records exist
+// GetAllPayment_history retrieves all Payment_history matches certain condition.
 func GetAllPayment_history(query map[string]string, fields []string, sortby []string, order []string,
+	offset int64, limit int64) (ml []interface{}, err error) {
+	return GetAllPayment_historyWithContext(context.Background(), query, fields, sortby, order, offset, limit)
+}
+
+// GetAllPayment_historyWithContext retrieves all Payment_history matching
+// the given condition using ctx.
+func GetAllPayment_historyWithContext(ctx context.Context, query map[string]string, fields []string, sortby []string, order []string,
 	offset int64, limit int64) (ml []interface{}, err error) {
 	o := orm.NewOrm()
 	qs := o.QueryTable(new(Payment_history))
@@ -111,7 +123,7 @@ func GetAllPayment_history(query map[string]string, fields []string, sortby []st
 
 	var l []Payment_history
 	qs = qs.OrderBy(sortFields...).RelatedSel()
-	if _, err = qs.Limit(limit, offset).All(&l, fields...); err == nil {
+	if _, err = qs.Limit(limit, offset).AllWithCtx(ctx, &l, fields...); err == nil {
 		if len(fields) == 0 {
 			for _, v := range l {
 				ml = append(ml, v)
@@ -135,12 +147,17 @@ func GetAllPayment_history(query map[string]string, fields []string, sortby []st
 // UpdatePayment_history updates Payment_history by Id and returns error if
 // the record to be updated doesn't exist
 func UpdatePayment_historyById(m *Payment_history) (err error) {
+	return UpdatePayment_historyByIdWithCtx(context.Background(), m)
+}
+
+// UpdatePayment_historyByIdWithCtx updates Payment_history by Id using ctx.
+func UpdatePayment_historyByIdWithCtx(ctx context.Context, m *Payment_history) (err error) {
 	o := orm.NewOrm()
 	v := Payment_history{PaymentHistoryId: m.PaymentHistoryId}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
+	if err = o.ReadWithCtx(ctx, &v); err == nil {
 		var num int64
-		if num, err = o.Update(m); err == nil {
+		if num, err = o.UpdateWithCtx(ctx, m); err == nil {
 			fmt.Println("Number of records updated in database:", num)
 		}
 	}

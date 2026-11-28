@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -45,9 +46,15 @@ func GetStatus_codesById(id int64) (v *Status_codes, err error) {
 }
 
 func GetStatus_codesByCode(code string) (v *Status_codes, err error) {
+	return GetStatus_codesByCodeWithContext(context.Background(), code)
+}
+
+// GetStatus_codesByCodeWithContext performs the lookup using ctx so the request's
+// timeout/cancellation reaches the database layer.
+func GetStatus_codesByCodeWithContext(ctx context.Context, code string) (v *Status_codes, err error) {
 	o := orm.NewOrm()
 	v = &Status_codes{StatusCode: code}
-	if err = o.QueryTable(new(Status_codes)).Filter("StatusCode", code).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Status_codes)).Filter("StatusCode", code).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err

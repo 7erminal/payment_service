@@ -1,9 +1,13 @@
 package controllers
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"payment_service/controllers/functions"
+	"payment_service/helpers"
+	"payment_service/logging"
+	"payment_service/middleware"
 	"payment_service/models"
 	tomodels "payment_service/models/toModels"
 	"payment_service/structs/requests"
@@ -12,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/beego/beego/v2/core/logs"
 	beego "github.com/beego/beego/v2/server/web"
 )
 
@@ -35,7 +38,12 @@ func (c *CallbackController) URLMapping() {
 // @router /process [post]
 func (c *CallbackController) Post() {
 	var v requests.CallbackRequest
-	logs.Info("Received callback request: ", string(c.Ctx.Input.RequestBody))
+	// Callback payloads are never logged (decision on callbacks). The
+	// middleware generated request/trace IDs for this provider call since
+	// callbacks arrive without tracing headers; supplied header values are
+	// treated as untrusted and sanitised there.
+	ctx := c.Ctx.Request.Context()
+	middleware.SetBusinessCode(ctx, "CALLBACK_PROCESS")
 	if err := json.Unmarshal(c.Ctx.Input.RequestBody, &v); err != nil {
 		c.Data["json"] = map[string]string{"error": "Invalid request body"}
 		c.Ctx.Output.SetStatus(400)
@@ -68,14 +76,18 @@ func (c *CallbackController) Post() {
 	// 	c.ServeJSON()
 	// 	return
 	// }
-	if resp, err := models.GetPaymentsByTxnReference(*v.TransactionId); err == nil {
-		logs.Info("Request ID: ", &resp.PaymentId)
+	txnCtx, txnCancel := helpers.ReadDBCtx(ctx)
+	defer txnCancel()
+	if resp, err := models.GetPaymentsByTxnReferenceWithContext(txnCtx, *v.TransactionId); err == nil {
+		logging.For(ctx).Info("Callback received for payment", "payment_id", resp.PaymentId, "provider_reference", *v.TransactionId)
 		if resp != nil {
 			// Update the transaction status
 			statusCode := v.Status
-			logs.Info("Updating transaction status to: ", statusCode)
+			logging.For(ctx).Info("Updating payment status", "payment_id", resp.PaymentId, "status", statusCode)
 
-			status, err := models.GetStatusByName(statusCode)
+			stCtx, stCancel := helpers.ReadDBCtx(ctx)
+			defer stCancel()
+			status, err := models.GetStatusByNameWithContext(stCtx, statusCode)
 			if err == nil {
 				resp.Status = status
 				resp.DateModified = time.Now()
@@ -88,12 +100,15 @@ func (c *CallbackController) Post() {
 				resp.PaymentAmount = v.AmountCharged
 				resp.Commission, _ = strconv.ParseFloat(v.Commission, 64)
 			} else {
+				middleware.SetOutcome(ctx, "callback_status_not_found")
 				c.Data["json"] = map[string]string{"error": "Status code not found"}
 				c.Ctx.Output.SetStatus(404)
 			}
 
-			if err := models.UpdatePaymentsById(resp); err != nil {
-				logs.Info("Failed to update transaction status: %v", err)
+			wctx, wcancel := helpers.WriteDBCtx(ctx)
+			defer wcancel()
+			if err := models.UpdatePaymentsByIdWithContext(wctx, resp); err != nil {
+				logging.For(ctx).Error("Failed to update payment status", "payment_id", resp.PaymentId, "error", err)
 				responseCode = 607
 				responseMessage = "Failed to update transaction status"
 				resp := responses.CallbackResponse{
@@ -104,6 +119,7 @@ func (c *CallbackController) Post() {
 				c.Data["json"] = resp
 				c.Ctx.Output.SetStatus(200)
 			} else {
+				middleware.SetOutcome(ctx, "callback_updated")
 				// c.Data["json"] = map[string]string{"message": "Transaction updated successfully"}
 
 				// Update payment history
@@ -114,150 +130,141 @@ func (c *CallbackController) Post() {
 				var limit int64 = 10
 				var offset int64
 
-				querySearch := "Payment__PaymentId:" + strconv.FormatInt(resp.PaymentId, 10)
-				// query: k:v,k:v
-				if v := querySearch; v != "" {
-					for _, cond := range strings.Split(v, ",") {
-						kv := strings.SplitN(cond, ":", 2)
-						if len(kv) != 2 {
-							c.Data["json"] = errors.New("Error: invalid query key/value pair")
-							c.ServeJSON()
-							return
-						}
-						k, v := kv[0], kv[1]
-						query[k] = v
+			querySearch := "Payment__PaymentId:" + strconv.FormatInt(resp.PaymentId, 10)
+			// query: k:v,k:v
+			if v := querySearch; v != "" {
+				for _, cond := range strings.Split(v, ",") {
+					kv := strings.SplitN(cond, ":", 2)
+					if len(kv) != 2 {
+						c.Data["json"] = errors.New("Error: invalid query key/value pair")
+						c.ServeJSON()
+						return
 					}
+					k, v := kv[0], kv[1]
+					query[k] = v
 				}
-
-				var paymentHistoryResponses []responses.PaymentHistoryResponse
-
-				paymentHist, err := models.GetAllPayment_history(query, fields, sortby, order, offset, limit)
-				if err == nil {
-					for _, v := range paymentHist {
-						logs.Info("Payment history found: ", v)
-						paymentHistObj := v.(models.Payment_history)
-
-						paymentHistObj.Status = status.StatusId
-						paymentHistObj.DateModified = time.Now()
-
-						if err := models.UpdatePayment_historyById(&paymentHistObj); err != nil {
-							logs.Error("Failed to update payment history: %v", err)
-						} else {
-							logs.Info("Payment history updated successfully for Payment ID: ", resp.PaymentId)
-						}
-
-						paymentHistoryResponse := responses.PaymentHistoryResponse{
-							PaymentHistoryId: paymentHistObj.PaymentHistoryId,
-							PaymentId:        paymentHistObj.Payment.PaymentId,
-							Status:           status.Status,
-							Service:          paymentHistObj.Service,
-							Narration:        paymentHistObj.Narration,
-							Reference:        paymentHistObj.Reference,
-							DateCreated:      paymentHistObj.DateCreated,
-							DateModified:     paymentHistObj.DateModified,
-							CreatedBy:        paymentHistObj.CreatedBy,
-							ModifiedBy:       paymentHistObj.ModifiedBy,
-							Active:           paymentHistObj.Active,
-						}
-						paymentHistoryResponses = append(paymentHistoryResponses, paymentHistoryResponse)
-					}
-
-				} else {
-					logs.Error("Failed to retrieve payment history: %v", err)
-				}
-
-				// Update request with callback data
-				resText, err := json.Marshal(v)
-				if err != nil {
-					logs.Error("Failed to marshal callback request: %v", err)
-					// c.Data["json"] = "Invalid request format"
-					// c.ServeJSON()
-					// return
-				}
-
-				logs.Info("Callback response text: %s", string(resText))
-				logs.Info("Updating request", resp.Request.RequestId, " with callback response")
-				if request, err := models.GetRequestById(resp.Request.RequestId); err == nil {
-					logs.Info("Found request: ", request.RequestId)
-					request.CallbackResponse = string(resText)
-
-					request.DateModified = time.Now()
-					if err := models.UpdateRequestById(request); err != nil {
-						logs.Error("Failed to update request: %v", err)
-						// c.Data["json"] = "Failed to update request"
-						// c.ServeJSON()
-						// return
-					} else {
-						logs.Info("Request updated successfully with callback response")
-					}
-				} else {
-					logs.Error("Failed to retrieve request by ID: %v", err)
-				}
-
-				logs.Info("Returniing transaction ID: %s", resp.TransactionId)
-				respJSON, err := json.Marshal(resp)
-				if err != nil {
-					logs.Error("Failed to marshal response: %v", err)
-				} else {
-					logs.Info("Response: %s", string(respJSON))
-				}
-
-				var sender models.Customers
-				getCustReq := requests.GetCustomerRequest{CustomerId: resp.Sender}
-				if s, err := functions.GetCustomer(&c.Controller, getCustReq); err == nil {
-					if s.StatusCode == 200 && s.Customer != nil {
-						sender = tomodels.CustomerResponseToModel(s.Customer)
-					}
-				} else {
-					logs.Error("Error getting customer ", err.Error())
-				}
-
-				var receiver models.Users
-				if u, err := functions.GetUser(&c.Controller, requests.GetUserRequest{UserId: resp.Reciever}); err == nil {
-					if u.StatusCode == 200 && u.User != nil {
-						receiver = tomodels.UserResponseToModel(u.User)
-						logs.Info("User found and initialized")
-					}
-				} else {
-					logs.Error("Error getting user ", err.Error())
-				}
-
-				responseCode = 200
-				responseMessage = "Transaction updated successfully"
-				payment := responses.PaymentResponse{
-					TransactionId:   resp.TransactionId,
-					Sender:          sender.FullName,
-					Reciever:        receiver.FullName,
-					Amount:          resp.Amount,
-					Commission:      resp.Commission,
-					Charge:          resp.Charge,
-					OtherCharge:     resp.OtherCharge,
-					PaymentAmount:   resp.PaymentAmount,
-					PaymentMethod:   resp.PaymentMethod,
-					PaymentProof:    resp.PaymentProof,
-					Status:          resp.Status,
-					Service:         resp.Service,
-					SenderAccount:   resp.SenderAccount,
-					ReceiverAccount: resp.ReceiverAccount,
-					ReferenceNumber: resp.ReferenceNumber,
-					ServiceNetwork:  resp.ServiceNetwork,
-					ServicePackage:  resp.ServicePackage,
-					DateCreated:     resp.DateCreated,
-					DateModified:    resp.DateModified,
-					ProcessedDate:   resp.DateProcessed,
-					Active:          resp.Active,
-					PaymentHistory:  &paymentHistoryResponses,
-				}
-				resp := responses.CallbackResponse{
-					StatusCode:    responseCode,
-					StatusMessage: responseMessage,
-					Result:        &payment,
-				}
-				c.Data["json"] = resp
-				c.Ctx.Output.SetStatus(200)
 			}
+
+			var paymentHistoryResponses []responses.PaymentHistoryResponse
+
+			phCtx, phCancel := helpers.ReadDBCtx(ctx)
+			defer phCancel()
+			paymentHist, err := models.GetAllPayment_historyWithContext(phCtx, query, fields, sortby, order, offset, limit)
+			if err == nil {
+				for _, v := range paymentHist {
+					paymentHistObj := v.(models.Payment_history)
+
+					paymentHistObj.Status = status.StatusId
+					paymentHistObj.DateModified = time.Now()
+
+					if err := models.UpdatePayment_historyByIdWithCtx(wctx, &paymentHistObj); err != nil {
+						logging.For(ctx).Error("Failed to update payment history", "payment_id", resp.PaymentId, "error", err)
+					} else {
+						logging.For(ctx).Info("Payment history updated successfully", "payment_id", resp.PaymentId, "payment_history_id", paymentHistObj.PaymentHistoryId)
+					}
+
+					paymentHistoryResponse := responses.PaymentHistoryResponse{
+						PaymentHistoryId: paymentHistObj.PaymentHistoryId,
+						PaymentId:        paymentHistObj.Payment.PaymentId,
+						Status:           status.Status,
+						Service:          paymentHistObj.Service,
+						Narration:        paymentHistObj.Narration,
+						Reference:        paymentHistObj.Reference,
+						DateCreated:      paymentHistObj.DateCreated,
+						DateModified:     paymentHistObj.DateModified,
+						CreatedBy:        paymentHistObj.CreatedBy,
+						ModifiedBy:       paymentHistObj.ModifiedBy,
+						Active:           paymentHistObj.Active,
+					}
+					paymentHistoryResponses = append(paymentHistoryResponses, paymentHistoryResponse)
+				}
+
+			} else {
+				logging.For(ctx).Error("Failed to retrieve payment history", "payment_id", resp.PaymentId, "error", err)
+			}
+
+			// Update request with callback data. The marshalled callback
+			// payload is stored in the DB but never logged.
+			resText, err := json.Marshal(v)
+			if err != nil {
+				logging.For(ctx).Error("Failed to marshal callback request", "error", err)
+			}
+
+			rqCtx, rqCancel := helpers.ReadDBCtx(ctx)
+			defer rqCancel()
+			logging.For(ctx).Info("Updating request record with callback outcome", "request_id_record", resp.Request.RequestId)
+			if request, err := models.GetRequestByIdWithContext(rqCtx, resp.Request.RequestId); err == nil {
+				request.CallbackResponse = string(resText)
+
+				request.DateModified = time.Now()
+				if err := models.UpdateRequestByIdWithCtx(wctx, request); err != nil {
+					logging.For(ctx).Error("Failed to update request", "request_id_record", resp.Request.RequestId, "error", err)
+				} else {
+					logging.For(ctx).Info("Request updated successfully with callback outcome", "request_id_record", resp.Request.RequestId)
+				}
+			} else {
+				logging.For(ctx).Error("Failed to retrieve request by ID", "request_id_record", resp.Request.RequestId, "error", err)
+			}
+
+			logging.For(ctx).Info("Callback processed", "payment_id", resp.PaymentId, "transaction_id", resp.TransactionId)
+
+			var sender models.Customers
+			getCustReq := requests.GetCustomerRequest{CustomerId: resp.Sender}
+			if s, err := functions.GetCustomer(ctx, &c.Controller, getCustReq); err == nil {
+				if s.StatusCode == 200 && s.Customer != nil {
+					sender = tomodels.CustomerResponseToModel(s.Customer)
+				}
+			} else {
+				logging.For(ctx).Error("Error getting customer", "error", err.Error())
+			}
+
+			var receiver models.Users
+			if u, err := functions.GetUser(ctx, &c.Controller, requests.GetUserRequest{UserId: resp.Reciever}); err == nil {
+				if u.StatusCode == 200 && u.User != nil {
+					receiver = tomodels.UserResponseToModel(u.User)
+					logging.For(ctx).Info("User found and initialized", "receiver_id", resp.Reciever)
+				}
+			} else {
+				logging.For(ctx).Error("Error getting user", "receiver_id", resp.Reciever, "error", err.Error())
+			}
+
+			responseCode = 200
+			responseMessage = "Transaction updated successfully"
+			payment := responses.PaymentResponse{
+				TransactionId:   resp.TransactionId,
+				Sender:          sender.FullName,
+				Reciever:        receiver.FullName,
+				Amount:          resp.Amount,
+				Commission:      resp.Commission,
+				Charge:          resp.Charge,
+				OtherCharge:     resp.OtherCharge,
+				PaymentAmount:   resp.PaymentAmount,
+				PaymentMethod:   resp.PaymentMethod,
+				PaymentProof:    resp.PaymentProof,
+				Status:          resp.Status,
+				Service:         resp.Service,
+				SenderAccount:   resp.SenderAccount,
+				ReceiverAccount: resp.ReceiverAccount,
+				ReferenceNumber: resp.ReferenceNumber,
+				ServiceNetwork:  resp.ServiceNetwork,
+				ServicePackage:  resp.ServicePackage,
+				DateCreated:     resp.DateCreated,
+				DateModified:    resp.DateModified,
+				ProcessedDate:   resp.DateProcessed,
+				Active:          resp.Active,
+				PaymentHistory:  &paymentHistoryResponses,
+			}
+			resp := responses.CallbackResponse{
+				StatusCode:    responseCode,
+				StatusMessage: responseMessage,
+				Result:        &payment,
+			}
+			c.Data["json"] = resp
+			c.Ctx.Output.SetStatus(200)
+		}
 		} else {
-			logs.Info("Transaction not found for ID: %s", v.TransactionId)
+			logging.For(ctx).Warn("Transaction not found for provider reference", "provider_reference", *v.TransactionId)
+			middleware.SetOutcome(ctx, "transaction_not_found")
 			responseCode = 608
 			responseMessage = "Transaction not found"
 			resp := responses.CallbackResponse{
@@ -271,7 +278,8 @@ func (c *CallbackController) Post() {
 		}
 	} else {
 		c.Data["json"] = map[string]string{"error": "Failed to retrieve transaction"}
-		logs.Info("Failed to retrieve transaction: %s", err.Error())
+		logging.For(ctx).Error("Failed to retrieve transaction", "error", err.Error())
+		middleware.SetOutcome(ctx, "transaction_retrieval_failed")
 		responseCode = 609
 		responseMessage = "Failed to retrieve transaction"
 		resp := responses.CallbackResponse{

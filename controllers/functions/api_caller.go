@@ -1,33 +1,29 @@
 package functions
 
 import (
-	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"payment_service/api"
+	"payment_service/helpers"
+	"payment_service/logging"
 	"payment_service/structs/requests"
 	"payment_service/structs/responses"
 
-	"github.com/beego/beego/v2/core/logs"
 	beego "github.com/beego/beego/v2/server/web"
 )
 
-func HubtelRequestViaMobileMoney(c *beego.Controller, req requests.HubtelMomoPaymentRequestDTO) (responses.HubtelPaymentRequestApiResponseDTO, error) {
+// HubtelRequestViaMobileMoney sends a "receive money" payment request to
+// Hubtel. Trace IDs are forwarded ONLY when the host is on
+// INTERNAL_TRACE_HOSTS (Hubtel never is). No phone numbers, amounts,
+// authorization keys, request bodies or response payloads are logged —
+// only the business reference.
+func HubtelRequestViaMobileMoney(ctx context.Context, c *beego.Controller, req requests.HubtelMomoPaymentRequestDTO) (responses.HubtelPaymentRequestApiResponseDTO, error) {
 	host, _ := beego.AppConfig.String("hubtelReceiveBaseUrl")
 	salesId := req.ClientId
 	authorizationKey := req.AuthKey
 
-	logs.Info("Sending phone number ", req.CustomerMsisdn)
-	logs.Info("Network is ", req.Network)
-	logs.Info("Callback URL is ", req.PrimaryCallbackUrl)
-	logs.Info("Amount is ", req.Amount)
-	logs.Info("Destination is ", req.Channel)
-
-	// serviceId, _ := helpers.GetServiceId(req.Network)
-
-	reqText, _ := json.Marshal(req)
-
-	logs.Info("Request to process payment request: ", string(reqText))
+	logging.For(ctx).Info("Sending Hubtel receive-money payment request", "reference", req.ClientReference)
 
 	request := api.NewRequest(
 		host,
@@ -48,54 +44,38 @@ func HubtelRequestViaMobileMoney(c *beego.Controller, req requests.HubtelMomoPay
 		Request: request,
 		Type_:   "body",
 	}
-	res, err := client.SendRequest()
+	callCtx, cancel := helpers.OutboundCallCtx(ctx)
+	defer cancel()
+	res, err := client.SendRequestWithContext(callCtx)
 	if err != nil {
-		logs.Error("client.Error: %v", err)
+		logging.For(ctx).Error("Hubtel receive-money request failed", "reference", req.ClientReference, "error", err.Error())
 		c.Data["json"] = err.Error()
+		return responses.HubtelPaymentRequestApiResponseDTO{}, err
 	}
 	defer res.Body.Close()
 	read, err := io.ReadAll(res.Body)
 	if err != nil {
 		c.Data["json"] = err.Error()
+		return responses.HubtelPaymentRequestApiResponseDTO{}, err
 	}
 
-	var prettyJSON bytes.Buffer
-	if err := json.Indent(&prettyJSON, read, "", "  "); err != nil {
-		logs.Info("Raw response received is ", string(read))
-	} else {
-		logs.Info("Raw response received is \n", prettyJSON.String())
-	}
-	// data := map[string]interface{}{}
-	// var dataOri responses.UserOriResponseDTO
 	var data responses.HubtelPaymentRequestApiResponseDTO
 	json.Unmarshal(read, &data)
 	c.Data["json"] = data
 
-	logs.Info("Resp is ", data)
-	// logs.Info("Resp is ", data.User.Branch.Country.DefaultCurrency)
+	logging.For(ctx).Info("Hubtel receive-money response received", "reference", req.ClientReference, "response_code", data.ResponseCode)
 
 	return data, nil
 }
 
-func HubtelSendMoneyViaMobileMoney(c *beego.Controller, req requests.HubtelMomoPaymentRequestDTO) (responses.HubtelSendPaymentApiResponseDTO, error) {
+// HubtelSendMoneyViaMobileMoney sends a "send money" request to Hubtel.
+// See HubtelRequestViaMobileMoney for the logging/forwarding rules.
+func HubtelSendMoneyViaMobileMoney(ctx context.Context, c *beego.Controller, req requests.HubtelMomoPaymentRequestDTO) (responses.HubtelSendPaymentApiResponseDTO, error) {
 	host, _ := beego.AppConfig.String("hubtelSendBaseUrl")
 	prepaidId := req.ClientId
 	authorizationKey := req.AuthKey
 
-	logs.Info("Sending phone number ", req.CustomerMsisdn)
-	logs.Info("Network is ", req.Network)
-	logs.Info("Callback URL is ", req.PrimaryCallbackUrl)
-	logs.Info("Amount is ", req.Amount)
-	logs.Info("Destination is ", req.Channel)
-	logs.Info("Client Reference is ", req.ClientReference)
-	logs.Info("Client ID is ", req.ClientId)
-	logs.Info("Auth key is ", req.AuthKey)
-
-	// serviceId, _ := helpers.GetServiceId(req.Network)
-
-	reqText, _ := json.Marshal(req)
-
-	logs.Info("Request to process payment request: ", string(reqText))
+	logging.For(ctx).Info("Sending Hubtel send-money request", "reference", req.ClientReference)
 
 	request := api.NewRequest(
 		host,
@@ -116,41 +96,39 @@ func HubtelSendMoneyViaMobileMoney(c *beego.Controller, req requests.HubtelMomoP
 		Request: request,
 		Type_:   "body",
 	}
-	res, err := client.SendRequest()
+	callCtx, cancel := helpers.OutboundCallCtx(ctx)
+	defer cancel()
+	res, err := client.SendRequestWithContext(callCtx)
 	if err != nil {
-		logs.Error("client.Error: %v", err)
+		logging.For(ctx).Error("Hubtel send-money request failed", "reference", req.ClientReference, "error", err.Error())
 		c.Data["json"] = err.Error()
+		return responses.HubtelSendPaymentApiResponseDTO{}, err
 	}
 	defer res.Body.Close()
 	read, err := io.ReadAll(res.Body)
 	if err != nil {
 		c.Data["json"] = err.Error()
+		return responses.HubtelSendPaymentApiResponseDTO{}, err
 	}
 
-	var prettyJSON bytes.Buffer
-	if err := json.Indent(&prettyJSON, read, "", "  "); err != nil {
-		logs.Info("Raw response received is ", string(read))
-	} else {
-		logs.Info("Raw response received is \n", prettyJSON.String())
-	}
-	// data := map[string]interface{}{}
-	// var dataOri responses.UserOriResponseDTO
 	var data responses.HubtelSendPaymentApiResponseDTO
 	json.Unmarshal(read, &data)
 	c.Data["json"] = data
 
-	logs.Info("Resp is ", data)
-	// logs.Info("Resp is ", data.User.Branch.Country.DefaultCurrency)
+	logging.For(ctx).Info("Hubtel send-money response received", "reference", req.ClientReference, "response_code", data.ResponseCode)
 
 	return data, nil
 }
 
-func HubtelNameInquiry(c *beego.Controller, mobileNumber string, channel string) (responses.HubtelNameInquiryApiResponseDTO, error) {
+// HubtelNameInquiry performs a Hubtel name inquiry. The msisdn is part of
+// the outbound URL query string, so the URL itself is never logged; the
+// api client logs the host only.
+func HubtelNameInquiry(ctx context.Context, c *beego.Controller, mobileNumber string, channel string) (responses.HubtelNameInquiryApiResponseDTO, error) {
 	host, _ := beego.AppConfig.String("hubtelNameInquiryBaseUrl")
 	salesId, _ := beego.AppConfig.String("hubtelSalesID")
 	authorizationKey, _ := beego.AppConfig.String("authorizationKeySales")
 
-	logs.Info("Sending phone number ", mobileNumber)
+	logging.For(ctx).Info("Sending Hubtel name inquiry")
 
 	// serviceId, _ := helpers.GetServiceId(req.Network)
 
@@ -165,31 +143,26 @@ func HubtelNameInquiry(c *beego.Controller, mobileNumber string, channel string)
 		Request: request,
 		Type_:   "params",
 	}
-	res, err := client.SendRequest()
+	callCtx, cancel := helpers.OutboundCallCtx(ctx)
+	defer cancel()
+	res, err := client.SendRequestWithContext(callCtx)
 	if err != nil {
-		logs.Error("client.Error: %v", err)
+		logging.For(ctx).Error("Hubtel name inquiry failed", "error", err.Error())
 		c.Data["json"] = err.Error()
+		return responses.HubtelNameInquiryApiResponseDTO{}, err
 	}
 	defer res.Body.Close()
 	read, err := io.ReadAll(res.Body)
 	if err != nil {
 		c.Data["json"] = err.Error()
+		return responses.HubtelNameInquiryApiResponseDTO{}, err
 	}
 
-	var prettyJSON bytes.Buffer
-	if err := json.Indent(&prettyJSON, read, "", "  "); err != nil {
-		logs.Info("Raw response received is ", string(read))
-	} else {
-		logs.Info("Raw response received is \n", prettyJSON.String())
-	}
-	// data := map[string]interface{}{}
-	// var dataOri responses.UserOriResponseDTO
 	var data responses.HubtelNameInquiryApiResponseDTO
 	json.Unmarshal(read, &data)
 	c.Data["json"] = data
 
-	logs.Info("Resp is ", data)
-	// logs.Info("Resp is ", data.User.Branch.Country.DefaultCurrency)
+	logging.For(ctx).Info("Hubtel name inquiry response received", "response_code", data.ResponseCode)
 
 	return data, nil
 }
