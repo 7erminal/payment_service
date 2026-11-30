@@ -78,8 +78,8 @@ func (c *Request_moneyController) RequestMoneyViaMomo() {
 							Reference:    v.Channel,
 							DateCreated:  time.Now(),
 							DateModified: time.Now(),
-							CreatedBy:    1,
-							ModifiedBy:   1,
+							CreatedBy:    "1",
+							ModifiedBy:   "1",
 							Active:       1,
 						}
 						if _, err := models.AddPayment_history(&payment_history); err == nil {

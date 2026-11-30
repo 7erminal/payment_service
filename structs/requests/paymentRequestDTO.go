@@ -15,11 +15,11 @@ type PaymentRequestDTO struct {
 }
 
 type PaymentRequest2DTO struct {
-	InitiatedBy         int64
+	InitiatedBy         string
 	Amount              float32
 	Service             string
-	Sender              int64
-	Reciever            int64
+	Sender              string
+	Reciever            string
 	SenderAccount       string
 	ReceiverAccount     string
 	Currency            string

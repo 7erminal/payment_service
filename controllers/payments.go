@@ -67,7 +67,7 @@ func (c *PaymentsController) Post() {
 		status, err := models.GetStatus_codesByCode(statusCode)
 		if err == nil {
 			var sender models.Customers
-			senderStr := strconv.FormatInt(v.Sender, 10)
+			senderStr := strings.TrimSpace(v.Sender)
 			getCustReq := requests.GetCustomerRequest{CustomerId: senderStr}
 			if s, err := functions.GetCustomer(&c.Controller, getCustReq); err == nil {
 				if s.StatusCode == 200 && s.Customer != nil {
@@ -92,7 +92,7 @@ func (c *PaymentsController) Post() {
 				if paymentMethod, err := models.GetPayment_methodsByName(v.PaymentMethod); err == nil {
 
 					var receiver models.Users
-					receiverStr := strconv.FormatInt(v.Reciever, 10)
+					receiverStr := strings.TrimSpace(v.Reciever)
 					logs.Info("Receiver string is ", receiverStr)
 					if u, err := functions.GetUser(&c.Controller, requests.GetUserRequest{UserId: receiverStr}); err == nil {
 						if u.StatusCode == 200 && u.User != nil {
@@ -112,8 +112,8 @@ func (c *PaymentsController) Post() {
 						// 		logs.Error("Invalid TransactionId: ", err)
 						// 	}
 						// }
-						receiverIdStr := strconv.FormatInt(receiver.UserId, 10)
-						senderIdStr := strconv.FormatInt(sender.CustomerId, 10)
+						receiverIdStr := strings.TrimSpace(strconv.FormatInt(receiver.UserId, 10))
+						senderIdStr := strings.TrimSpace(strconv.FormatInt(sender.CustomerId, 10))
 
 						var payment models.Payments = models.Payments{
 							TransactionId:   v.TransactionId,
@@ -296,8 +296,8 @@ func (c *PaymentsController) SendMoneyViaMomo() {
 							Reference:    v.Channel,
 							DateCreated:  time.Now(),
 							DateModified: time.Now(),
-							CreatedBy:    1,
-							ModifiedBy:   1,
+							CreatedBy:    "1",
+							ModifiedBy:   "1",
 							Active:       1,
 						}
 						if _, err := models.AddPayment_history(&payment_history); err == nil {
