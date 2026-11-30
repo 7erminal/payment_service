@@ -16,6 +16,7 @@ type Corporateinfo struct {
 	Corpid      int
 	Corpname    string    `orm:"size(255)"`
 	Branchid    int       `orm:"column(branchid)"`
+	CorpNumber  string    `orm:"size(255);column(corpnumber)"`
 	Corpaddress string    `orm:"size(255);column(corpaddress)"`
 	Email       string    `orm:"size(100)"`
 	Phone       string    `orm:"size(50)"`
