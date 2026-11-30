@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -48,9 +49,15 @@ func GetNetworksById(id int64) (v *Networks, err error) {
 }
 
 func GetNetworksByCode(code string) (v *Networks, err error) {
+	return GetNetworksByCodeWithContext(context.Background(), code)
+}
+
+// GetNetworksByCodeWithContext performs the lookup using ctx so the request's
+// timeout/cancellation reaches the database layer.
+func GetNetworksByCodeWithContext(ctx context.Context, code string) (v *Networks, err error) {
 	o := orm.NewOrm()
 	v = &Networks{NetworkCode: code}
-	if err = o.QueryTable(new(Networks)).Filter("NetworkCode", code).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Networks)).Filter("NetworkCode", code).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err

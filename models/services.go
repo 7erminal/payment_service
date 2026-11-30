@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -50,9 +51,15 @@ func GetServicesById(id int64) (v *Services, err error) {
 }
 
 func GetServicesByCode(code string) (v *Services, err error) {
+	return GetServicesByCodeWithContext(context.Background(), code)
+}
+
+// GetServicesByCodeWithContext performs the lookup using ctx so the request's
+// timeout/cancellation reaches the database layer.
+func GetServicesByCodeWithContext(ctx context.Context, code string) (v *Services, err error) {
 	o := orm.NewOrm()
 	v = &Services{ServiceCode: code}
-	if err = o.QueryTable(new(Services)).Filter("ServiceCode", code).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Services)).Filter("ServiceCode", code).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err

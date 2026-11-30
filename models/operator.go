@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -51,9 +52,15 @@ func GetOperatorById(id int64) (v *Operator, err error) {
 // GetOperatorById retrieves Operator by Id. Returns error if
 // Id doesn't exist
 func GetOperatorByName(name string) (v *Operator, err error) {
+	return GetOperatorByNameWithContext(context.Background(), name)
+}
+
+// GetOperatorByNameWithContext performs the lookup using ctx so the request's
+// timeout/cancellation reaches the database layer.
+func GetOperatorByNameWithContext(ctx context.Context, name string) (v *Operator, err error) {
 	o := orm.NewOrm()
 	v = &Operator{}
-	if err = o.QueryTable(new(Operator)).Filter("OperatorName", name).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Operator)).Filter("OperatorName", name).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err

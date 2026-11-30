@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -50,8 +51,14 @@ func init() {
 // AddPayments insert a new Payments into database and returns
 // last inserted Id on success.
 func AddPayments(m *Payments) (id int64, err error) {
+	return AddPaymentsWithCtx(context.Background(), m)
+}
+
+// AddPaymentsWithCtx inserts a new Payments into database using ctx so the
+// caller's timeout/cancellation reaches the database layer.
+func AddPaymentsWithCtx(ctx context.Context, m *Payments) (id int64, err error) {
 	o := orm.NewOrm()
-	id, err = o.Insert(m)
+	id, err = o.InsertWithCtx(ctx, m)
 	return
 }
 
@@ -93,9 +100,14 @@ func GetPaymentCount(query map[string]string, search map[string]string) (c int64
 // GetPaymentsById retrieves Payments by Id. Returns error if
 // Id doesn't exist
 func GetPaymentsById(id int64) (v *Payments, err error) {
+	return GetPaymentsByIdWithContext(context.Background(), id)
+}
+
+// GetPaymentsByIdWithContext retrieves Payments by Id using ctx.
+func GetPaymentsByIdWithContext(ctx context.Context, id int64) (v *Payments, err error) {
 	o := orm.NewOrm()
 	v = &Payments{PaymentId: id}
-	if err = o.QueryTable(new(Payments)).Filter("PaymentId", id).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Payments)).Filter("PaymentId", id).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
@@ -115,9 +127,15 @@ func GetPaymentsByReference(reference string) (v *Payments, err error) {
 // GetPaymentsByTransactionRef retrieves Payments by Id. Returns error if
 // Id doesn't exist
 func GetPaymentsByTxnReference(reference string) (v *Payments, err error) {
+	return GetPaymentsByTxnReferenceWithContext(context.Background(), reference)
+}
+
+// GetPaymentsByTxnReferenceWithContext retrieves Payments by transaction
+// reference using ctx.
+func GetPaymentsByTxnReferenceWithContext(ctx context.Context, reference string) (v *Payments, err error) {
 	o := orm.NewOrm()
 	v = &Payments{}
-	if err = o.QueryTable(new(Payments)).Filter("TransactionId", reference).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Payments)).Filter("TransactionId", reference).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
@@ -218,12 +236,17 @@ func GetAllPayments(query map[string]string, fields []string, sortby []string, o
 // UpdatePayments updates Payments by Id and returns error if
 // the record to be updated doesn't exist
 func UpdatePaymentsById(m *Payments) (err error) {
+	return UpdatePaymentsByIdWithContext(context.Background(), m)
+}
+
+// UpdatePaymentsByIdWithContext updates Payments by Id using ctx.
+func UpdatePaymentsByIdWithContext(ctx context.Context, m *Payments) (err error) {
 	o := orm.NewOrm()
 	v := Payments{PaymentId: m.PaymentId}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
+	if err = o.ReadWithCtx(ctx, &v); err == nil {
 		var num int64
-		if num, err = o.Update(m); err == nil {
+		if num, err = o.UpdateWithCtx(ctx, m); err == nil {
 			fmt.Println("Number of records updated in database:", num)
 		}
 	}

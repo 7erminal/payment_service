@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -49,9 +50,15 @@ func GetApplication_propertyById(id int64) (v *Application_property, err error) 
 }
 
 func GetApplication_propertyByCode(code string) (v *Application_property, err error) {
+	return GetApplication_propertyByCodeWithContext(context.Background(), code)
+}
+
+// GetApplication_propertyByCodeWithContext performs the lookup using ctx so the request's
+// timeout/cancellation reaches the database layer.
+func GetApplication_propertyByCodeWithContext(ctx context.Context, code string) (v *Application_property, err error) {
 	o := orm.NewOrm()
 	v = &Application_property{PropertyCode: code}
-	if err = o.QueryTable(new(Application_property)).Filter("PropertyCode", code).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Application_property)).Filter("PropertyCode", code).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err

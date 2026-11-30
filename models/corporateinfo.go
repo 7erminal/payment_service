@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -46,9 +47,15 @@ func AddCorporateinfo(m *Corporateinfo) (id int64, err error) {
 // GetCorporateinfoById retrieves Corporateinfo by Id. Returns error if
 // Id doesn't exist
 func GetCorporateinfoById(id int64) (v *Corporateinfo, err error) {
+	return GetCorporateinfoByIdWithContext(context.Background(), id)
+}
+
+// GetCorporateinfoByIdWithContext performs the lookup using ctx so the request's
+// timeout/cancellation reaches the database layer.
+func GetCorporateinfoByIdWithContext(ctx context.Context, id int64) (v *Corporateinfo, err error) {
 	o := orm.NewOrm()
 	v = &Corporateinfo{Id: id}
-	if err = o.QueryTable(new(Corporateinfo)).Filter("Id", id).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Corporateinfo)).Filter("Id", id).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
