@@ -185,3 +185,23 @@ type UserResponseDTO struct {
 	User       *Users
 	StatusDesc string
 }
+
+type OperatorResponseDTO struct {
+	StatusCode int
+	Result     *OperatorResponse
+	StatusDesc string
+}
+
+type OperatorsResponseDTO struct {
+	StatusCode int
+	Result     *[]OperatorResponse
+	StatusDesc string
+}
+
+type OperatorResponse struct {
+	OperatorId   string
+	OperatorName string
+	OperatorCode string
+	Description  string
+	Active       int
+}

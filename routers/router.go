@@ -45,6 +45,11 @@ func init() {
 				&controllers.Request_moneyController{},
 			),
 		),
+		beego.NSNamespace("/operator",
+			beego.NSInclude(
+				&controllers.Request_moneyController{},
+			),
+		),
 	)
 
 	beego.AddNamespace(ns)

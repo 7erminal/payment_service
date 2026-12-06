@@ -14,6 +14,7 @@ import (
 type Operator struct {
 	OperatorId   int64     `orm:"auto"`
 	OperatorName string    `orm:"size(80)"`
+	OperatorCode string    `orm:"size(80)"`
 	Description  string    `orm:"size(255)"`
 	DateCreated  time.Time `orm:"type(datetime)"`
 	DateModified time.Time `orm:"type(datetime)"`
@@ -61,6 +62,15 @@ func GetOperatorByNameWithContext(ctx context.Context, name string) (v *Operator
 	o := orm.NewOrm()
 	v = &Operator{}
 	if err = o.QueryTable(new(Operator)).Filter("OperatorName", name).RelatedSel().OneWithCtx(ctx, v); err == nil {
+		return v, nil
+	}
+	return nil, err
+}
+
+func GetOperatorByCodeWithContext(ctx context.Context, code string) (v *Operator, err error) {
+	o := orm.NewOrm()
+	v = &Operator{}
+	if err = o.QueryTable(new(Operator)).Filter("OperatorCode", code).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
