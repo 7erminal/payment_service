@@ -47,7 +47,7 @@ func init() {
 		),
 		beego.NSNamespace("/operator",
 			beego.NSInclude(
-				&controllers.Request_moneyController{},
+				&controllers.OperatorController{},
 			),
 		),
 	)
